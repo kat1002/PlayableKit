@@ -63,5 +63,30 @@ namespace PlayableKit.Tests
                 Assert.That(PAUIFallingFx.InitialY(-960f, 960f, 40f, false, us[i]), Is.GreaterThanOrEqualTo(1000f));
             }
         }
+
+        [Test]
+        public void IsAreaUsable_RejectsZeroAndTinyRects()
+        {
+            Assert.That(PAUIFallingFx.IsAreaUsable(new Rect(0f, 0f, 0f, 0f)), Is.False);
+            Assert.That(PAUIFallingFx.IsAreaUsable(new Rect(0f, 0f, 1080f, 0f)), Is.False);
+            Assert.That(PAUIFallingFx.IsAreaUsable(new Rect(-540f, -960f, 1080f, 1920f)), Is.True);
+            Assert.That(PAUIFallingFx.IsAreaUsable(new Rect(0f, 0f, 7.9f, 100f)), Is.False);
+            Assert.That(PAUIFallingFx.IsAreaUsable(new Rect(0f, 0f, 8f, 8f)), Is.True);
+        }
+
+        [Test]
+        public void RemapAxis_MapsEndpointsMidpointAndExtrapolates()
+        {
+            Assert.That(PAUIFallingFx.RemapAxis(0f, 0f, 100f, -500f, 500f), Is.EqualTo(-500f).Within(1e-4f));
+            Assert.That(PAUIFallingFx.RemapAxis(100f, 0f, 100f, -500f, 500f), Is.EqualTo(500f).Within(1e-4f));
+            Assert.That(PAUIFallingFx.RemapAxis(50f, 0f, 100f, -500f, 500f), Is.EqualTo(0f).Within(1e-4f));
+            Assert.That(PAUIFallingFx.RemapAxis(150f, 0f, 100f, -500f, 500f), Is.EqualTo(1000f).Within(1e-4f));
+        }
+
+        [Test]
+        public void RemapAxis_DegenerateOldRangeGoesToNewCenter()
+        {
+            Assert.That(PAUIFallingFx.RemapAxis(0f, 0f, 0f, -100f, 300f), Is.EqualTo(100f).Within(1e-4f));
+        }
     }
 }

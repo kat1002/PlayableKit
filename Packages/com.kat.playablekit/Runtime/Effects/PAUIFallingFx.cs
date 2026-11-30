@@ -9,6 +9,7 @@ namespace PlayableKit.Effects
     /// no tween per particle, no ParticleSystem, no allocation per frame (Luna-safe).
     /// Every particle has a depth d in [0,1] that sets size, fall speed and alpha together (near = big, fast, opaque).
     /// Pick preset Snow or Rain, or Custom and tune the ranges. Rain is velocity-aligned streaks (stretch = height / width).
+    /// Spawning is deferred until the area has a usable size, and live particles are remapped when the area is resized.
     /// </summary>
     [DisallowMultipleComponent]
     [RequireComponent(typeof(RectTransform))]
@@ -71,6 +72,8 @@ namespace PlayableKit.Effects
         private float[] _spin;
         private bool[] _alive;
         private bool _playing;
+        private bool _pendingFill;
+        private Rect _lastRect;
 
         public bool IsPlaying
         {
@@ -106,6 +109,24 @@ namespace PlayableKit.Effects
             return prewarm
                 ? Mathf.Lerp(yMin - margin, yMax + margin, u)
                 : yMax + margin + u * (yMax - yMin + 2f * margin);
+        }
+
+        /// <summary>Smallest area width and height (canvas units) in which particles are spawned.</summary>
+        public const float MinAreaSize = 8f;
+
+        /// <summary>False while the area has no real size yet (not laid out, 0x0 canvas, iframe not sized).</summary>
+        public static bool IsAreaUsable(Rect r)
+        {
+            return r.width >= MinAreaSize && r.height >= MinAreaSize;
+        }
+
+        /// <summary>Maps v from [oldMin, oldMax] to [newMin, newMax], unclamped. A degenerate old range maps to the new center.</summary>
+        public static float RemapAxis(float v, float oldMin, float oldMax, float newMin, float newMax)
+        {
+            float span = oldMax - oldMin;
+            return span < 1e-4f
+                ? (newMin + newMax) * 0.5f
+                : Mathf.LerpUnclamped(newMin, newMax, (v - oldMin) / span);
         }
 
         // ---- Presets ----
@@ -223,6 +244,7 @@ namespace PlayableKit.Effects
         {
             HideAll();
             _playing = false;
+            _pendingFill = false;
         }
 
         // ---- Public API ----
@@ -236,19 +258,23 @@ namespace PlayableKit.Effects
                 return;
             }
 
-            for (int i = 0; i < _alive.Length; i++)
+            Rect r = _area.rect;
+            if (!IsAreaUsable(r))
             {
-                if (!_alive[i])
-                {
-                    Spawn(i, true);
-                }
+                _pendingFill = true;
+                return;
             }
+
+            _pendingFill = false;
+            _lastRect = r;
+            SpawnDead();
         }
 
         /// <summary>Stops emission. clear = hide everything now, else particles finish falling out.</summary>
         public void Stop(bool clear)
         {
             _playing = false;
+            _pendingFill = false;
             if (clear)
             {
                 HideAll();
@@ -312,6 +338,39 @@ namespace PlayableKit.Effects
             _alive[i] = true;
         }
 
+        private void SpawnDead()
+        {
+            for (int i = 0; i < _alive.Length; i++)
+            {
+                if (!_alive[i])
+                {
+                    Spawn(i, true);
+                }
+            }
+        }
+
+        private void RemapAlive(Rect from, Rect to, float m)
+        {
+            for (int i = 0; i < _alive.Length; i++)
+            {
+                if (!_alive[i])
+                {
+                    continue;
+                }
+
+                Vector2 p = _base[i];
+                p.x = RemapAxis(p.x, from.xMin - m, from.xMax + m, to.xMin - m, to.xMax + m);
+                p.y = RemapAxis(p.y, from.yMin - m, from.yMax + m, to.yMin - m, to.yMax + m);
+                _base[i] = p;
+            }
+        }
+
+        private static bool SameRect(Rect a, Rect b)
+        {
+            return Mathf.Approximately(a.xMin, b.xMin) && Mathf.Approximately(a.xMax, b.xMax)
+                && Mathf.Approximately(a.yMin, b.yMin) && Mathf.Approximately(a.yMax, b.yMax);
+        }
+
         private void Update()
         {
             if (_alive == null || _alive.Length == 0)
@@ -322,6 +381,34 @@ namespace PlayableKit.Effects
             float dt = Mathf.Min(useUnscaledTime ? Time.unscaledDeltaTime : Time.deltaTime, MaxDt);
             Rect r = _area.rect;
             float m = Mathf.Max(margin, sizeRange.y * stretch);
+
+            if (_pendingFill)
+            {
+                if (!_playing)
+                {
+                    _pendingFill = false;
+                }
+                else if (IsAreaUsable(r))
+                {
+                    _pendingFill = false;
+                    _lastRect = r;
+                    SpawnDead();
+                }
+                else
+                {
+                    return;
+                }
+            }
+            else if (IsAreaUsable(r) && !SameRect(r, _lastRect))
+            {
+                if (IsAreaUsable(_lastRect))
+                {
+                    RemapAlive(_lastRect, r, m);
+                }
+
+                _lastRect = r;
+            }
+
             Vector2 center = r.center;
             float xMin = r.xMin - m;
             float xMax = r.xMax + m;

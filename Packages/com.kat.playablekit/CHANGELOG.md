@@ -2,6 +2,11 @@
 
 All notable changes to this package are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2.1.4]
+
+### Fixed
+- `PAUIFallingFx`: no longer clumps at the center of the screen when the area has no size yet on Play (scene load, Luna iframe not laid out). Spawning is deferred until the rect is usable and live particles are remapped when the rect changes.
+
 ## [2.1.3]
 
 ### Added
