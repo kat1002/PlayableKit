@@ -96,16 +96,71 @@ namespace PlayableKit.UI
             p.Apply(Rect, m_ApplyActive);
         }
 
+#if UNITY_EDITOR
+        private void RecordEdit(UnityEngine.Object target, string label)
+        {
+            if (Application.isPlaying) return;
+            UnityEditor.Undo.RecordObject(target, label);
+        }
+
+        private void MarkEdited(UnityEngine.Object target)
+        {
+            if (Application.isPlaying) return;
+            UnityEditor.EditorUtility.SetDirty(target);
+            UnityEditor.PrefabUtility.RecordPrefabInstancePropertyModifications(target);
+        }
+#endif
+
         [ContextMenu("Capture current as Landscape")]
-        private void CaptureLandscape() { m_Landscape.Capture(Rect); }
+        private void CaptureLandscape()
+        {
+#if UNITY_EDITOR
+            RecordEdit(this, "Capture PALayout Landscape");
+#endif
+            m_Landscape.Capture(Rect);
+#if UNITY_EDITOR
+            MarkEdited(this);
+#endif
+        }
 
         [ContextMenu("Capture current as Vertical")]
-        private void CaptureVertical() { m_Vertical.Capture(Rect); }
+        private void CaptureVertical()
+        {
+#if UNITY_EDITOR
+            RecordEdit(this, "Capture PALayout Vertical");
+#endif
+            m_Vertical.Capture(Rect);
+#if UNITY_EDITOR
+            MarkEdited(this);
+#endif
+        }
 
         [ContextMenu("Preview Landscape")]
-        private void PreviewLandscape() { m_Landscape.Apply(Rect, m_ApplyActive); }
+        private void PreviewLandscape()
+        {
+#if UNITY_EDITOR
+            RecordEdit(Rect, "Preview PALayout Landscape");
+            RecordEdit(gameObject, "Preview PALayout Landscape");
+#endif
+            m_Landscape.Apply(Rect, m_ApplyActive);
+#if UNITY_EDITOR
+            MarkEdited(Rect);
+            MarkEdited(gameObject);
+#endif
+        }
 
         [ContextMenu("Preview Vertical")]
-        private void PreviewVertical() { m_Vertical.Apply(Rect, m_ApplyActive); }
+        private void PreviewVertical()
+        {
+#if UNITY_EDITOR
+            RecordEdit(Rect, "Preview PALayout Vertical");
+            RecordEdit(gameObject, "Preview PALayout Vertical");
+#endif
+            m_Vertical.Apply(Rect, m_ApplyActive);
+#if UNITY_EDITOR
+            MarkEdited(Rect);
+            MarkEdited(gameObject);
+#endif
+        }
     }
 }
